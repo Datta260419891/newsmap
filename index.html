@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><link rel="icon" type="image/png" sizes="32x32" href="/favicon.png"><link rel="icon" type="image/svg+xml" href="/icon.svg"><link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png"><link rel="icon" sizes="192x192" href="/icon-192.png">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>NewsMap - Today's News on a Map, India First</title>
+<meta name="description" content="Today's news placed on a world map, India first. Tap a dot to read what happened there. Updates by itself. Free.">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+:root{--ink:#101828;--muted:#6b7280;--accent:#dc2626;--accent-dark:#b91c1c;--line:#e5e7eb;--card:#fff}
+*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;color:var(--ink)}
+header{position:sticky;top:0;z-index:1000;background:rgba(255,255,255,.94);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.bar{display:flex;align-items:center;gap:10px;height:56px;max-width:900px;margin:0 auto;padding:0 14px}
+.logo{font-weight:800;font-size:18px}
+.logo span{color:var(--accent)}
+.updated{margin-left:auto;font-size:12px;color:var(--muted);white-space:nowrap}
+.refresh{background:var(--accent);color:#fff;border:none;font-weight:700;font-size:13px;padding:7px 14px;border-radius:999px;cursor:pointer}
+.chips{display:flex;gap:8px;max-width:900px;margin:0 auto;padding:10px 14px 4px}
+.chip{flex:none;padding:7px 16px;border-radius:999px;background:var(--card);border:1.5px solid var(--line);font-weight:700;font-size:13px;cursor:pointer;color:var(--muted)}
+.chip.on{border-color:var(--accent);color:var(--accent-dark);background:#fef2f2}
+#map{height:calc(100vh - 56px - 46px - 64px);min-height:380px}
+.notebar{font-size:11.5px;color:var(--muted);text-align:center;padding:6px 14px}
+.leaflet-popup-content{font-size:13.5px;line-height:1.5}
+.pp b{font-size:14px}
+.pp .ev{margin:8px 0;padding-left:10px;border-left:3px solid #fecaca}
+.pp .ev a{color:#2563eb;font-weight:600;text-decoration:none}
+.pp .ev .src{font-size:11.5px;color:var(--muted)}
+footer{border-top:1px solid var(--line);padding:12px 0;text-align:center;font-size:12px;color:var(--muted)}
+footer b{color:var(--ink)}
+footer a{color:var(--accent-dark);font-weight:700;text-decoration:none}
+:root,html[data-theme],html[data-theme=dark],html[data-theme=light]{--bg:#fff!important;--card:#f5f5f7!important;--ink:#1d1d1f!important;--txt:#1d1d1f!important;--muted:#6e6e73!important;--mut:#6e6e73!important;--line:#e8e8ed!important;--accent:#0071e3!important;--acc:#0071e3!important;--accent-dark:#0066cc!important;--grn:#1d8a3a!important}
+/* Apple-style restyle (look only) */
+html,body{background:#fff!important;background-image:none!important;color:#1d1d1f!important;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","Helvetica Neue",Arial,sans-serif!important;letter-spacing:-.011em;-webkit-font-smoothing:antialiased}
+header,.top,.hdr,.head,nav.top,.bar,.topbar{background:rgba(255,255,255,.82)!important;color:#1d1d1f!important;backdrop-filter:saturate(180%) blur(20px);-webkit-backdrop-filter:saturate(180%) blur(20px);box-shadow:none!important;border-bottom:1px solid #e8e8ed}
+header *,.hdr *{color:inherit}
+h1,h2,h3{color:#1d1d1f!important;letter-spacing:-.03em}
+[class*=card],[class*=tile],[class*=box],[class*=panel],[class*=item],[class*=stat],[class*=kpi],[class*=row]:not(.row){background:#f5f5f7!important;color:#1d1d1f!important;border:none!important;box-shadow:none!important;border-radius:20px!important}
+[class*=tile]::after,[class*=card]::after{display:none!important}
+button,.btn,[class*=chip],[class*=pill],[class*=tab]{border-radius:999px!important}
+button,.btn{background:#0071e3!important;color:#fff!important;border:none!important;font-weight:500!important}
+[class*=chip],[class*=pill],[class*=tab]{background:#f5f5f7!important;color:#1d1d1f!important;border:none!important}
+[class*=chip].on,[class*=chip].active,[class*=tab].on,[class*=tab].active,[class*=pill].on,[class*=pill].active{background:#1d1d1f!important;color:#fff!important}
+input,select,textarea{background:#f5f5f7!important;border:none!important;border-radius:12px!important;color:#1d1d1f!important}
+a{color:#0071e3}
+small,.sub,.muted,.meta,.note{color:#6e6e73!important}
+footer,#foot{background:rgba(255,255,255,.85)!important;color:#6e6e73!important;border-top:1px solid #e8e8ed}footer a,#foot a{color:#0071e3!important}
+</style>
+</head>
+<body>
+<header><div class="bar">
+ <div class="logo">News<span>Map</span></div>
+ <div class="updated" id="upd">loading...</div>
+ <button class="refresh" onclick="load()">Refresh</button>
+</div></header>
+<div class="chips">
+ <div class="chip on" data-f="all" onclick="setF('all')">World</div>
+ <div class="chip" data-f="in" onclick="setF('in')">India only</div>
+</div>
+<div id="map"></div>
+<div class="notebar">Dots appear only where the news text names a known place. News text: Wikipedia Current Events (community-curated). Map: &copy; OpenStreetMap contributors.</div>
+<footer>
+ <b>By Crackexam Team</b> &middot; Prepared and designed by <a href="https://crackexam.co.in">Crackexam.co.in</a> Team
+</footer>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+const GAZ=[["Delhi",28.6,77.2,"in"],["Mumbai",19.1,72.9,"in"],["Kolkata",22.6,88.4,"in"],["Chennai",13.1,80.3,"in"],["Bengaluru",13.0,77.6,"in"],["Bangalore",13.0,77.6,"in"],["Hyderabad",17.4,78.5,"in"],["Ahmedabad",23.0,72.6,"in"],["Pune",18.5,73.9,"in"],["Jaipur",26.9,75.8,"in"],["Lucknow",26.8,81.0,"in"],["Kanpur",26.4,80.3,"in"],["Nagpur",21.1,79.1,"in"],["Indore",22.7,75.9,"in"],["Bhopal",23.3,77.4,"in"],["Patna",25.6,85.1,"in"],["Ranchi",23.4,85.3,"in"],["Bhubaneswar",20.3,85.8,"in"],["Guwahati",26.1,91.7,"in"],["Srinagar",34.1,74.8,"in"],["Jammu",32.7,74.9,"in"],["Chandigarh",30.7,76.8,"in"],["Dehradun",30.3,78.0,"in"],["Shimla",31.1,77.2,"in"],["Thiruvananthapuram",8.5,76.9,"in"],["Kochi",10.0,76.3,"in"],["Coimbatore",11.0,77.0,"in"],["Madurai",9.9,78.1,"in"],["Visakhapatnam",17.7,83.3,"in"],["Vijayawada",16.5,80.6,"in"],["Warangal",18.0,79.6,"in"],["Surat",21.2,72.8,"in"],["Vadodara",22.3,73.2,"in"],["Rajkot",22.3,70.8,"in"],["Ludhiana",30.9,75.9,"in"],["Amritsar",31.6,74.9,"in"],["Agra",27.2,78.0,"in"],["Varanasi",25.3,83.0,"in"],["Prayagraj",25.4,81.8,"in"],["Gorakhpur",26.8,83.4,"in"],["Meerut",29.0,77.7,"in"],["Noida",28.5,77.3,"in"],["Gurugram",28.5,77.0,"in"],["Ghaziabad",28.7,77.4,"in"],["Nashik",20.0,73.8,"in"],["Aurangabad",19.9,75.3,"in"],["Thane",19.2,73.0,"in"],["Jamshedpur",22.8,86.2,"in"],["Dhanbad",23.8,86.4,"in"],["Asansol",23.7,87.0,"in"],["Siliguri",26.7,88.4,"in"],["Gangtok",27.3,88.6,"in"],["Itanagar",27.1,93.6,"in"],["Kohima",25.7,94.1,"in"],["Imphal",24.8,93.9,"in"],["Aizawl",23.7,92.7,"in"],["Agartala",23.8,91.3,"in"],["Shillong",25.6,91.9,"in"],["Panaji",15.5,73.8,"in"],["Puducherry",11.9,79.8,"in"],["Port Blair",11.6,92.7,"in"],["Leh",34.2,77.6,"in"],["Jodhpur",26.2,73.0,"in"],["Udaipur",24.6,73.7,"in"],["Bikaner",28.0,73.3,"in"],["Kota",25.2,75.9,"in"],["Gwalior",26.2,78.2,"in"],["Jabalpur",23.2,79.9,"in"],["Raipur",21.3,81.6,"in"],["Guntur",16.3,80.4,"in"],["Tirupati",13.6,79.4,"in"],["Nellore",14.4,80.0,"in"],["Kurnool",15.8,78.0,"in"],["Mysuru",12.3,76.7,"in"],["Mangaluru",12.9,74.9,"in"],["Salem",11.7,78.1,"in"],["Kozhikode",11.3,75.8,"in"],["Thrissur",10.5,76.2,"in"],["Cuttack",20.5,85.9,"in"],["Haridwar",30.0,78.2,"in"],["Mathura",27.5,77.7,"in"],["Jhansi",25.4,78.6,"in"],["Bareilly",28.4,79.4,"in"],["Aligarh",27.9,78.1,"in"],["Rohtak",28.9,76.6,"in"],["Wanaparthy",16.4,78.1,"in"],["Ayodhya",26.8,82.2,"in"],["Ujjain",23.2,75.8,"in"],["Tirunelveli",8.7,77.7,"in"],["Rameswaram",9.3,79.3,"in"],["Kanyakumari",8.1,77.5,"in"],["Ooty",11.4,76.7,"in"],["Manali",32.2,77.2,"in"],["Dharamshala",32.2,76.3,"in"],["Pushkar",26.5,74.6,"in"],["Hampi",15.3,76.5,"in"],["Washington",38.9,-77.0,"w"],["New York",40.7,-74.0,"w"],["Los Angeles",34.1,-118.2,"w"],["London",51.5,-0.1,"w"],["Paris",48.9,2.4,"w"],["Berlin",52.5,13.4,"w"],["Madrid",40.4,-3.7,"w"],["Rome",41.9,12.5,"w"],["Moscow",55.8,37.6,"w"],["Kyiv",50.5,30.5,"w"],["Beijing",39.9,116.4,"w"],["Shanghai",31.2,121.5,"w"],["Tokyo",35.7,139.7,"w"],["Seoul",37.6,127.0,"w"],["Pyongyang",39.0,125.8,"w"],["Bangkok",13.8,100.5,"w"],["Jakarta",-6.2,106.8,"w"],["Manila",14.6,121.0,"w"],["Hanoi",21.0,105.9,"w"],["Singapore",1.4,103.8,"w"],["Dhaka",23.8,90.4,"w"],["Islamabad",33.7,73.0,"w"],["Karachi",24.9,67.0,"w"],["Lahore",31.5,74.3,"w"],["Kabul",34.5,69.2,"w"],["Tehran",35.7,51.4,"w"],["Baghdad",33.3,44.4,"w"],["Riyadh",24.7,46.7,"w"],["Doha",25.3,51.5,"w"],["Dubai",25.2,55.3,"w"],["Abu Dhabi",24.5,54.4,"w"],["Jerusalem",31.8,35.2,"w"],["Tel Aviv",32.1,34.8,"w"],["Gaza",31.5,34.5,"w"],["Ankara",39.9,32.9,"w"],["Istanbul",41.0,29.0,"w"],["Cairo",30.0,31.2,"w"],["Nairobi",-1.3,36.8,"w"],["Lagos",6.5,3.4,"w"],["Pretoria",-25.7,28.2,"w"],["Johannesburg",-26.2,28.0,"w"],["Sydney",-33.9,151.2,"w"],["Melbourne",-37.8,145.0,"w"],["Canberra",-35.3,149.1,"w"],["Auckland",-36.8,174.8,"w"],["Wellington",-41.3,174.8,"w"],["Toronto",43.7,-79.4,"w"],["Ottawa",45.4,-75.7,"w"],["Vancouver",49.3,-123.1,"w"],["Mexico City",19.4,-99.1,"w"],["Brasilia",-15.8,-47.9,"w"],["Buenos Aires",-34.6,-58.4,"w"],["Santiago",-33.4,-70.7,"w"],["Lima",-12.0,-77.0,"w"],["Bogota",4.7,-74.1,"w"],["Caracas",10.5,-66.9,"w"],["Havana",23.1,-82.4,"w"],["Kathmandu",27.7,85.3,"w"],["Colombo",6.9,79.9,"w"],["Thimphu",27.5,89.6,"w"],["Male",4.2,73.5,"w"],["Yangon",16.8,96.2,"w"],["Vienna",48.2,16.4,"w"],["Brussels",50.9,4.4,"w"],["Amsterdam",52.4,4.9,"w"],["Stockholm",59.3,18.1,"w"],["Oslo",59.9,10.8,"w"],["Copenhagen",55.7,12.6,"w"],["Helsinki",60.2,24.9,"w"],["Warsaw",52.2,21.0,"w"],["Prague",50.1,14.4,"w"],["Budapest",47.5,19.0,"w"],["Athens",38.0,23.7,"w"],["Lisbon",38.7,-9.1,"w"],["Dublin",53.3,-6.3,"w"],["Geneva",46.2,6.1,"w"],["Zurich",47.4,8.5,"w"],["Belgrade",44.8,20.4,"w"],["Bucharest",44.4,26.1,"w"],["Sofia",42.7,23.3,"w"],["Vilnius",54.7,25.3,"w"],["Riga",56.9,24.1,"w"],["Tallinn",59.4,24.8,"w"],["Reykjavik",64.1,-21.9,"w"],["Tashkent",41.3,69.2,"w"],["Bishkek",42.9,74.6,"w"],["Astana",51.2,71.4,"w"],["Baku",40.4,49.9,"w"],["Yerevan",40.2,44.5,"w"],["Tbilisi",41.7,44.8,"w"],["Addis Ababa",9.0,38.7,"w"],["Khartoum",15.5,32.5,"w"],["Tripoli",32.9,13.2,"w"],["Tunis",36.8,10.2,"w"],["Algiers",36.8,3.1,"w"],["Rabat",34.0,-6.8,"w"],["Accra",5.6,-0.2,"w"],["Dakar",14.7,-17.4,"w"],["Kinshasa",-4.3,15.3,"w"],["Harare",-17.8,31.1,"w"],["Damascus",33.5,36.3,"w"],["Beirut",33.9,35.5,"w"],["Amman",31.9,35.9,"w"],["Sanaa",15.4,44.2,"w"],["Muscat",23.6,58.4,"w"],["Kuwait City",29.4,48.0,"w"],["Manama",26.2,50.6,"w"],["Taipei",25.0,121.6,"w"],["Hong Kong",22.3,114.2,"w"],["Ulaanbaatar",47.9,106.9,"w"],["Phnom Penh",11.6,104.9,"w"],["Vientiane",18.0,102.6,"w"],["Dili",-8.6,125.6,"w"],["Port Moresby",-9.5,147.2,"w"],["Suva",-18.1,178.4,"w"],["Munich",48.1,11.6,"w"],["Milan",45.5,9.2,"w"],["Barcelona",41.4,2.2,"w"],["Manchester",53.5,-2.2,"w"],["Chicago",41.9,-87.6,"w"],["San Francisco",37.8,-122.4,"w"],["Houston",29.8,-95.4,"w"],["Miami",25.8,-80.2,"w"],["Boston",42.4,-71.1,"w"],["Atlanta",33.7,-84.4,"w"],["Seattle",47.6,-122.3,"w"],["Denver",39.7,-105.0,"w"],["Las Vegas",36.2,-115.1,"w"],["New Delhi",28.6,77.2,"w"],["Sao Paulo",-23.6,-46.6,"w"],["Rio de Janeiro",-22.9,-43.2,"w"],["Auckland",-36.8,174.8,"w"],["India",28.6,77.2,"c"],["United States",38.9,-77.0,"c"],["Britain",51.5,-0.1,"c"],["United Kingdom",51.5,-0.1,"c"],["China",39.9,116.4,"c"],["Russia",55.8,37.6,"c"],["Ukraine",50.5,30.5,"c"],["Israel",31.8,35.2,"c"],["Iran",35.7,51.4,"c"],["Iraq",33.3,44.4,"c"],["Syria",33.5,36.3,"c"],["Turkey",39.9,32.9,"c"],["Afghanistan",34.5,69.2,"c"],["Pakistan",33.7,73.0,"c"],["Bangladesh",23.8,90.4,"c"],["Sri Lanka",6.9,79.9,"c"],["Nepal",27.7,85.3,"c"],["Bhutan",27.5,89.6,"c"],["Maldives",4.2,73.5,"c"],["Myanmar",16.8,96.2,"c"],["Thailand",13.8,100.5,"c"],["Vietnam",21.0,105.9,"c"],["Cambodia",11.6,104.9,"c"],["Laos",18.0,102.6,"c"],["Malaysia",3.1,101.7,"c"],["Indonesia",-6.2,106.8,"c"],["Philippines",14.6,121.0,"c"],["Japan",35.7,139.7,"c"],["South Korea",37.6,127.0,"c"],["North Korea",39.0,125.8,"c"],["Taiwan",25.0,121.6,"c"],["Australia",-35.3,149.1,"c"],["New Zealand",-41.3,174.8,"c"],["Canada",45.4,-75.7,"c"],["Mexico",19.4,-99.1,"c"],["Brazil",-15.8,-47.9,"c"],["Argentina",-34.6,-58.4,"c"],["Chile",-33.4,-70.7,"c"],["Peru",-12.0,-77.0,"c"],["Colombia",4.7,-74.1,"c"],["Venezuela",10.5,-66.9,"c"],["Cuba",23.1,-82.4,"c"],["Egypt",30.0,31.2,"c"],["South Africa",-25.7,28.2,"c"],["Nigeria",9.1,7.5,"c"],["Kenya",-1.3,36.8,"c"],["Ethiopia",9.0,38.7,"c"],["Sudan",15.5,32.5,"c"],["Libya",32.9,13.2,"c"],["Tunisia",36.8,10.2,"c"],["Algeria",36.8,3.1,"c"],["Morocco",34.0,-6.8,"c"],["Ghana",5.6,-0.2,"c"],["Senegal",14.7,-17.4,"c"],["Zimbabwe",-17.8,31.1,"c"],["Uganda",0.3,32.6,"c"],["Tanzania",-6.4,34.9,"c"],["Saudi Arabia",24.7,46.7,"c"],["Qatar",25.3,51.5,"c"],["Kuwait",29.4,48.0,"c"],["Bahrain",26.2,50.6,"c"],["Oman",23.6,58.4,"c"],["Yemen",15.4,44.2,"c"],["Jordan",31.9,35.9,"c"],["Lebanon",33.9,35.5,"c"],["France",48.9,2.4,"c"],["Germany",52.5,13.4,"c"],["Italy",41.9,12.5,"c"],["Spain",40.4,-3.7,"c"],["Portugal",38.7,-9.1,"c"],["Netherlands",52.4,4.9,"c"],["Belgium",50.9,4.4,"c"],["Switzerland",46.2,6.1,"c"],["Austria",48.2,16.4,"c"],["Poland",52.2,21.0,"c"],["Hungary",47.5,19.0,"c"],["Greece",38.0,23.7,"c"],["Ireland",53.3,-6.3,"c"],["Denmark",55.7,12.6,"c"],["Sweden",59.3,18.1,"c"],["Norway",59.9,10.8,"c"],["Finland",60.2,24.9,"c"],["Iceland",64.1,-21.9,"c"],["Estonia",59.4,24.8,"c"],["Latvia",56.9,24.1,"c"],["Lithuania",54.7,25.3,"c"],["Belarus",53.9,27.6,"c"],["Romania",44.4,26.1,"c"],["Bulgaria",42.7,23.3,"c"],["Serbia",44.8,20.4,"c"],["Croatia",45.8,16.0,"c"],["Slovenia",46.1,14.5,"c"],["Slovakia",48.1,17.1,"c"],["Albania",41.3,19.8,"c"],["Kosovo",42.6,21.0,"c"],["Moldova",47.0,28.9,"c"],["Georgia",41.7,44.8,"c"],["Armenia",40.2,44.5,"c"],["Azerbaijan",40.4,49.9,"c"],["Kazakhstan",51.2,71.4,"c"],["Uzbekistan",41.3,69.2,"c"],["Kyrgyzstan",42.9,74.6,"c"],["Tajikistan",38.6,68.8,"c"],["Mongolia",47.9,106.9,"c"],["Fiji",-18.1,178.4,"c"],["Czechia",50.1,14.4,"c"],["Scotland",56.0,-3.4,"c"],["Wales",52.1,-3.8,"c"],["Greenland",64.2,-42.0,"c"],["Palestine",31.9,35.2,"c"],["Haiti",18.9,-72.3,"c"],["Ecuador",-0.2,-78.5,"c"],["Bolivia",-16.5,-68.1,"c"],["Paraguay",-25.3,-57.6,"c"],["Uruguay",-34.9,-56.2,"c"],["Panama",9.0,-79.5,"c"],["Jamaica",18.1,-77.3,"c"],["Madagascar",-18.8,47.5,"c"],["Mozambique",-25.9,32.6,"c"],["Angola",-8.8,13.2,"c"],["Cameroon",3.8,11.5,"c"],["Mali",12.6,-8.0,"c"],["Niger",13.5,2.1,"c"],["Chad",12.1,15.0,"c"],["Somalia",2.0,45.3,"c"],["Rwanda",-1.9,30.1,"c"],["Burundi",-3.4,29.4,"c"],["Namibia",-22.6,17.1,"c"],["Botswana",-24.7,25.9,"c"],["Gabon",0.4,9.5,"c"],["Mauritania",18.1,-16.0,"c"]];
+const AMBIG={Male:1,Nice:1,Reading:1,Mobile:1,Jersey:1,Split:1,Chad:1,Jordan:1,Turkey:1,Georgia:1,Bath:1,York:1};
+let MAP,F='all',LAYER=null,EVENTS=[];
+function esc(s){return s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')}
+const GAZR=GAZ.map(g=>[g[0],new RegExp('\\b'+esc(g[0])+'\\b',AMBIG[g[0]]?'':'i'),g[1],g[2],g[3]]).sort((a,b)=>b[0].length-a[0].length);
+function places(t){const out=[];for(const[n,re,la,lo,k]of GAZR){if(re.test(t)){out.push({n,la,lo,k});if(out.length>=2)break}}return out}
+function dayStr(off){const d=new Date(Date.now()-off*864e5);return d.getUTCFullYear()+' '+d.toLocaleString('en',{month:'long',timeZone:'UTC'})+' '+d.getUTCDate()}
+async function loadDay(ds){
+ const u='https://en.wikipedia.org/w/api.php?action=parse&prop=text&format=json&formatversion=2&origin=*&page='+encodeURIComponent('Portal:Current events/'+ds);
+ const j=await fetch(u).then(r=>r.json());
+ if(!j.parse)return[];
+ const doc=new DOMParser().parseFromString(j.parse.text,'text/html');const out=[];
+ doc.querySelectorAll('li').forEach(li=>{if(li.querySelector('ul'))return;const t=li.textContent.trim();if(t.length<30)return;
+  const links=[...li.querySelectorAll('a[href]')].map(a=>a.getAttribute('href')).filter(h=>h&&(h.startsWith('http')||h.startsWith('/wiki/'))).slice(0,3).map(h=>h.startsWith('/')?'https://en.wikipedia.org'+h:h);
+  out.push({t,links,day:ds})});
+ return out}
+async function load(){document.getElementById('upd').textContent='loading...';
+ try{
+  const days=await Promise.all([loadDay(dayStr(0)),loadDay(dayStr(1)),loadDay(dayStr(2))]);
+  EVENTS=days.flat().map(e=>({...e,pl:places(e.t)})).filter(e=>e.pl.length);
+  draw();
+  document.getElementById('upd').textContent='Updated '+new Date().toLocaleTimeString('en-IN',{hour:'numeric',minute:'2-digit'});
+ }catch(e){document.getElementById('upd').textContent='load failed - tap Refresh'}}
+function draw(){if(LAYER)MAP.removeLayer(LAYER);LAYER=L.layerGroup();
+ const byPlace={};
+ EVENTS.forEach(e=>{if(F==='in'&&!e.pl.some(p=>p.k==='in'))return;
+  e.pl.forEach(p=>{if(F==='in'&&p.k!=='in')return;const key=p.n;(byPlace[key]=byPlace[key]||{p,ev:[]}).ev.push(e)})});
+ let n=0;
+ Object.values(byPlace).forEach(({p,ev})=>{n++;
+  const r=Math.min(8+ev.length*2,20);
+  const m=L.circleMarker([p.la,p.lo],{radius:r,color:'#b91c1c',weight:2,fillColor:'#dc2626',fillOpacity:.65});
+  m.bindPopup('<div class="pp"><b>'+p.n+'</b> · '+ev.length+' news item'+(ev.length>1?'s':'')+ev.map(e=>'<div class="ev">'+e.t.slice(0,220)+(e.t.length>220?'…':'')+(e.links.length?'<br><span class="src"><a href="'+e.links[0]+'" target="_blank" rel="noopener">Read more</a></span>':'')+'</div>').join('')+'</div>',{maxWidth:300});
+  LAYER.addLayer(m)});
+ LAYER.addTo(MAP);
+ const nb=document.querySelector('.notebar');
+ if(F==='in'&&n===0){nb.textContent='No India locations in the current news feed right now. The feed updates through the day.'}
+ else{nb.textContent='Dots appear only where the news text names a known place. News text: Wikipedia Current Events (community-curated). Map: \u00a9 OpenStreetMap contributors.'}
+ if(F==='in'){MAP.flyTo([22.5,79],5,{duration:.8})}else{MAP.flyTo([25,20],2,{duration:.8})}}
+function setF(f){F=f;document.querySelectorAll('.chip').forEach(c=>c.classList.toggle('on',c.dataset.f===f));draw()}
+MAP=L.map('map',{worldCopyJump:true,attributionControl:false}).setView([22.5,79],4);
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:18}).addTo(MAP);
+load();setInterval(load,900000);
+</script>
+<script>
+(function(){
+var P={
+up:'<path d="M3 17l6-6 4 4 8-8M15 7h6v6"/>',
+down:'<path d="M3 7l6 6 4-4 8 8M15 17h6v-6"/>',
+bars:'<path d="M5 20V10M12 20V4M19 20v-7"/>',
+pie:'<path d="M12 3v9h9"/><path d="M12 3a9 9 0 109 9"/>',
+bank:'<path d="M3 10l9-6 9 6M5 10v8M9 10v8M15 10v8M19 10v8M3 20h18"/>',
+calc:'<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8 7h8M8 12h.01M12 12h.01M16 12h.01M8 16h.01M12 16h.01M16 16h.01"/>',
+doc:'<path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5M10 13h6M10 17h6"/>',
+image:'<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.5"/><path d="M21 16l-5-5-8 8"/>',
+music:'<path d="M9 18V6l10-2v12"/><circle cx="6" cy="18" r="3"/><circle cx="16" cy="16" r="3"/>',
+video:'<rect x="3" y="6" width="13" height="12" rx="2"/><path d="M16 10l5-3v10l-5-3"/>',
+text:'<path d="M5 6h14M12 6v13M9 19h6"/>',
+link:'<path d="M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1M14 10a4 4 0 00-5.7 0l-3 3a4 4 0 005.7 5.7l1-1"/>',
+lock:'<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 018 0v3"/>',
+key:'<circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M16 7l3 3"/>',
+cal:'<rect x="4" y="5" width="16" height="16" rx="2"/><path d="M4 10h16M8 3v4M16 3v4"/>',
+clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+ruler:'<path d="M3 17L17 3l4 4L7 21z"/><path d="M7 13l2 2M10 10l2 2M13 7l2 2"/>',
+globe:'<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/>',
+tag:'<path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8.5" r="1"/>',
+cut:'<circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M8 8l12 10M8 16L20 6"/>',
+folder:'<path d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2z"/>',
+code:'<path d="M8 8l-5 4 5 4M16 8l5 4-5 4M14 5l-4 14"/>',
+heart:'<path d="M12 20s-8-5-8-11a4.5 4.5 0 018-2.5A4.5 4.5 0 0120 9c0 6-8 11-8 11z"/>',
+search:'<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/>',
+home:'<path d="M3 11l9-8 9 8M5 10v10h14V10"/>',
+star:'<path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/>',
+mail:'<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/>',
+phone:'<rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/>',
+camera:'<path d="M4 7h3l2-3h6l2 3h3v13H4z"/><circle cx="12" cy="13" r="4"/>',
+mic:'<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3"/>',
+dl:'<path d="M12 4v12M7 11l5 5 5-5M5 20h14"/>',
+ul:'<path d="M12 16V4M7 9l5-5 5 5M5 20h14"/>',
+gear:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/>',
+trash:'<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>',
+pen:'<path d="M4 20l4-1 11-11-3-3L5 16z"/><path d="M14 6l3 3"/>',
+grid:'<rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="2"/>',
+bolt:'<path d="M13 2L4 14h7l-1 8 9-12h-7z"/>',
+drop:'<path d="M12 3s6 7 6 11a6 6 0 01-12 0c0-4 6-11 6-11z"/>',
+thermo:'<path d="M10 14V5a2 2 0 014 0v9a4 4 0 11-4 0z"/>',
+gift:'<rect x="3" y="9" width="18" height="4" rx="1"/><rect x="5" y="13" width="14" height="8" rx="1"/><path d="M12 9v12M12 9c-3 0-4-4-1-4 2 0 1 4 1 4zM12 9c3 0 4-4 1-4-2 0-1 4-1 4z"/>',
+user:'<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0116 0"/>',
+map:'<path d="M9 4L3 6v14l6-2 6 2 6-2V4l-6 2zM9 4v14M15 6v14"/>',
+shield:'<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/>',
+pct:'<path d="M19 5L5 19"/><circle cx="7" cy="7.5" r="2"/><circle cx="17" cy="16.5" r="2"/>',
+plus:'<path d="M12 5v14M5 12h14"/>',
+minus:'<path d="M5 12h14"/>',
+swap:'<path d="M4 8h14l-4-4M20 16H6l4 4"/>',
+refresh:'<path d="M20 11a8 8 0 00-14-4L4 9M4 4v5h5M4 13a8 8 0 0014 4l2-2M20 20v-5h-5"/>',
+money:'<circle cx="12" cy="12" r="9"/><path d="M9 8h6M9 12h6M9 8c4 0 4 5 0 5l5 4"/>',
+check:'<circle cx="12" cy="12" r="9"/><path d="M8 12l3 3 5-6"/>',
+x:'<circle cx="12" cy="12" r="9"/><path d="M9 9l6 6M15 9l-6 6"/>',
+info:'<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5h.01"/>',
+alert:'<path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18h.01"/>',
+play:'<path d="M7 4l13 8-13 8z"/>',
+dice:'<rect x="4" y="4" width="16" height="16" rx="4"/><path d="M8.5 8.5h.01M15.5 8.5h.01M12 12h.01M8.5 15.5h.01M15.5 15.5h.01"/>',
+box:'<path d="M12 3l9 5v8l-9 5-9-5V8zM3 8l9 5 9-5M12 13v8"/>',
+book:'<path d="M4 5a2 2 0 012-2h13v16H6a2 2 0 00-2 2zM4 19a2 2 0 012-2h13"/>',
+bld:'<rect x="5" y="3" width="14" height="18" rx="1"/><path d="M9 7h2M13 7h2M9 11h2M13 11h2M9 15h2M13 15h2"/>',
+face:'<circle cx="12" cy="12" r="9"/><path d="M8 14a5 5 0 008 0M9 9.5h.01M15 9.5h.01"/>',
+sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M5 19l1.5-1.5M17.5 6.5L19 5"/>',
+moon:'<path d="M20 14A8 8 0 1110 4a7 7 0 0010 10z"/>',
+leaf:'<path d="M5 19C5 9 11 4 20 4c0 9-5 15-15 15zM5 19l8-8"/>',
+flame:'<path d="M12 3c1 4 5 5 5 10a5 5 0 01-10 0c0-3 2-4 2-7 1 1 2 2 3-3z"/>',
+cart:'<path d="M3 4h3l2 12h11l2-8H7"/><path d="M10 20h.01M17 20h.01"/>',
+fork:'<path d="M7 3v8a2 2 0 004 0V3M9 3v18M17 3c-2 2-2 7 0 9v9"/>',
+car:'<path d="M4 16v-4l2-5h12l2 5v4zM4 16v3M20 16v3M7 13h.01M17 13h.01"/>',
+plane:'<path d="M3 13l8-2-3-8 2-1 6 8 5-1 1 2-5 2-1 5-2 1-2-6-5 1z"/>',
+trophy:'<path d="M8 4h8v6a4 4 0 01-8 0zM8 6H4v1a4 4 0 004 4M16 6h4v1a4 4 0 01-4 4M12 14v4M8 20h8"/>',
+cloud:'<path d="M7 18a4 4 0 010-8 5 5 0 019.5-1A4.5 4.5 0 0116.5 18z"/>',
+wifi:'<path d="M2 9a15 15 0 0120 0M5 12.5a10 10 0 0114 0M8.5 16a5 5 0 017 0M12 19.5h.01"/>',
+scan:'<path d="M4 8V5a1 1 0 011-1h3M16 4h3a1 1 0 011 1v3M20 16v3a1 1 0 01-1 1h-3M8 20H5a1 1 0 01-1-1v-3M4 12h16"/>',
+ball:'<circle cx="12" cy="12" r="9"/><path d="M12 3v18M3 12h18"/>',
+eye:'<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+dot:'<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.5"/>',
+arrow:'<path d="M5 12h14M13 6l6 6-6 6"/>',
+back:'<path d="M19 12H5M11 6l-6 6 6 6"/>',
+hand:'<path d="M8 12V6a1.5 1.5 0 013 0v5M11 11V4.5a1.5 1.5 0 013 0V11M14 11V6a1.5 1.5 0 013 0v7a6 6 0 01-6 6h-1a5 5 0 01-4-2l-3-4a1.5 1.5 0 012.5-1.5L8 14"/>'
+};
+var G={
+up:'📈💹🚀⬆↗⤴🔝',down:'📉⬇↘⤵',bars:'📊🎚🎛📶🔊🎙📻📡🥁🎤🎶🎼🎧',pie:'🥧🍕🍰🎂',
+bank:'🏦🏛🏧🏤🏢🏙🏗🏘🏠🏡🏪',calc:'🧮🔢🔟🟰➗🆗🔣🔡🔠🔤🈁',
+doc:'📄📑📃📜📰🗞📝📋📇🧾🗒🗂📂📁🗃🗄📘📗📕📙📓📒📔📚🖹',image:'🖼🌅🌄🌇🌆🌃🌉🏞🌁📸📷🤳',
+music:'🎵🎸🎹🎺🎻🎷🪘',video:'🎬🎞📹🎥📺📽🎦',text:'🅰🆎🔤✍🖋🖊✒🅱',link:'🔗🖇⛓📎',
+lock:'🔒🔏🔐🔓',key:'🔑🗝',cal:'📅📆🗓',clock:'⏰⏱⏲🕐🕓🕰⏳⌛🕒🕑🕔🕕🕖🕗🕘🕙🕚🕛⌚',
+ruler:'📐📏🪜',globe:'🌐🌍🌎🌏🇮🇳🏳🚩🏴🏁',tag:'🏷🔖🆔🪪📛',cut:'✂🗜🔪🪚',
+folder:'📤📥📦🗳',code:'⌨🖥💻👾🕸🧑‍💻🧑💾💽💿📀🖨🖱🖵🆘{}🧬',
+heart:'❤🧡💛💚💙💜🖤🤍🤎💔💕💞💓💗💖💘💝💟❣🩶🫁🩹💊💉🩸',
+search:'🔍🔎🕵🔬🔭',home:'🏠',star:'⭐🌟✨💫🎖🏅🥇🥈🥉',mail:'📧✉📨📩💌📮',
+phone:'📱📲📞☎📟📠📵',camera:'📷',mic:'🎤',dl:'⬇📥',ul:'📤',gear:'⚙🛠🔧🔩🔌🪛🧰🔋🧲',trash:'🗑🧹🧼🧽🚫🧴🧺',
+pen:'✏📌🖌🖍🎨',grid:'🟦🟪🟫⬜⬛🔳🔲🔘🧱🪟🟥🟧🟨🟩🀄▪▫',bolt:'⚡',drop:'💧🌊🫧💦☔🚰',thermo:'🌡',gift:'🎁🎉🎊🎈🎀',
+user:'👤🧑👥👧👴🧓🙋🙅🤝👨👩',map:'🗺📍🧭',shield:'🛡🥷🕶🙈',pct:'％%🏷',plus:'➕➕',minus:'➖',
+swap:'🔁🔀🔂↩↪🔃↔↕➡⬅',refresh:'🔄♻↻',money:'💰💵💸💳💲💱🪙💎💯🧾',check:'✅✔☑',x:'❌❎✖❗⭕⚪⚫',info:'ℹ❓❔?🤔',alert:'⚠❗🚨',
+play:'▶⏯⏩⏭',dice:'🎲🎰🃏🎱🧩♠♣♥♦🎮🕹',box:'🧊📦🧱',book:'📖🎓📚',bld:'🏢',
+face:'🙃😀😃😄😁😆😅😂🤣😊😇🙂😉😌😍🥰😘😋😜🤪🤨😐😑😶🙄😏🤤😪😷🤒🤕🤢🥴😵🤯🥳😎🤓😕😟🙁😮😯😲😳🥺😦😨😰😥😢😭😱😖😣😞😓😩😫🥱😤😡😠🤬💀🤡🫠😴',
+sun:'☀🌤⛅🌅🌈🌗🌓🌑🌕',moon:'🌙🌛',leaf:'🌿🌴🌳🍀☘🌱🌲',flame:'🔥',cart:'🛒🛍',fork:'🍳🍽🥗🍅🍏🍎🍔🍟🌭🥪🌮☕🍵🧂🥧🍽',
+car:'🚗🚕🚙🚌🚎🚓🚑🚚🛵🏍🚲⛽',plane:'✈🛫🛬🚁🛸',trophy:'🏆🥇',cloud:'☁🌫☂⛈❄',wifi:'📶',scan:'🪞',ball:'⚽🏀🏈⚾🎾🏐🎡🎯',
+eye:'👁👀',hand:'✌🤞👍👎👏🙏✋🤚👋💪🤌🖖👌🤟🤘👈👉👆👇☝✊👊🙌🤲',arrow:'➡',dot:'🟢🔴🔵🟡⚪'
+};
+var M={};Object.keys(G).forEach(function(k){Array.from(G[k]).forEach(function(ch){if(!M[ch])M[ch]=k})});
+var RX=/(?:\p{Extended_Pictographic}[\uFE0F\u200D\u20E3]*(?:\u200D\p{Extended_Pictographic}[\uFE0F]*)*|\p{Regional_Indicator}{2}|[\u2B1B\u2B1C\u2B50\u23F0-\u23F3\u231A\u231B]|[#*0-9]\uFE0F?\u20E3)/gu;
+var SKIP={SCRIPT:1,STYLE:1,TEXTAREA:1,INPUT:1,OPTION:1,SELECT:1,TITLE:1,CODE:1,PRE:1};
+function svg(k){return '<svg class="aic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+(P[k]||P.dot)+'</svg>'}
+function glyph(em){var b=em.replace(/[\uFE0F\u200D\u20E3]/g,'');var f=Array.from(b)[0];return M[f]||M[b]||'dot'}
+function ok(n){var e=n.parentNode;while(e&&e.nodeType===1){if(SKIP[e.tagName]||e.id==='pagebox'||e.classList&&e.classList.contains('noicon')||e.isContentEditable)return false;e=e.parentNode}return true}
+function conv(root){var w=document.createTreeWalker(root,NodeFilter.SHOW_TEXT,null),a=[],n;while(n=w.nextNode()){if(n.nodeValue&&/[^\x00-\u2000]/.test(n.nodeValue))a.push(n)}
+a.forEach(function(n){var t=n.nodeValue;RX.lastIndex=0;if(!RX.test(t)||!ok(n))return;RX.lastIndex=0;var s=t.replace(/[&<>]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;'}[c]});
+var h=s.replace(RX,function(m){if(/^[\u00A9\u00AE\u2122]/.test(m))return m;if(/^[#*0-9]/.test(m))return m;return svg(glyph(m))});if(h===s)return;var sp=document.createElement('span');sp.className='aicw';sp.innerHTML=h;n.parentNode.replaceChild(sp,n)})}
+var st=document.createElement('style');st.textContent='.aic{width:1.15em;height:1.15em;vertical-align:-.2em;flex:none}.aicw{display:contents}.aicw .aic+*{}';document.head.appendChild(st);
+var q=false;function run(){q=false;try{conv(document.body)}catch(e){}}
+function sched(){if(!q){q=true;(window.requestAnimationFrame||setTimeout)(run)}}
+new MutationObserver(function(ms){for(var i=0;i<ms.length;i++){var m=ms[i];if(m.type==='characterData'||m.addedNodes.length){sched();break}}}).observe(document.body,{childList:true,subtree:true,characterData:true});
+if(document.readyState!=='loading')sched();else document.addEventListener('DOMContentLoaded',sched);
+})();
+
+</script>
+</body>
+</html>
